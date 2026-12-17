@@ -1,0 +1,12 @@
+# LinkShield – Apache front controller
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # If installed in a sub-folder, set e.g.:  RewriteBase /links/
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>

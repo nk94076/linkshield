@@ -1,0 +1,19 @@
+# LinkShield – Nginx server block (root MUST point to /public)
+server {
+    listen 80;
+    server_name links.example.com;
+    root /var/www/linkshield/public;
+    index index.php;
+
+    location / {
+        try_files $uri /index.php$is_args$args;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;   # adjust to your PHP-FPM socket
+    }
+
+    location ~ /\. { deny all; }
+}

@@ -1,0 +1,12 @@
+# Used only if you upload the WHOLE project into the web root (shared hosting).
+# It blocks direct access to config/src/storage and routes everything to public/.
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(config\.php|config\.sample\.php|src/|storage/|bin/|README\.md) - [F,L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|md)$">
+    Require all denied
+</FilesMatch>
