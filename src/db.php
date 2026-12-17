@@ -61,5 +61,53 @@ function migrate(PDO $pdo): void
         ts INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_login_ip ON login_attempts(ip, ts);
+    CREATE TABLE IF NOT EXISTS bridges (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL,
+        bridge_url    TEXT NOT NULL,
+        secret        TEXT NOT NULL,
+        policy        TEXT NOT NULL DEFAULT 'origin',
+        last_check_at TEXT NOT NULL DEFAULT '',
+        last_check_ok INTEGER NOT NULL DEFAULT 0,
+        last_check_msg TEXT NOT NULL DEFAULT '',
+        created_at    TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
     ");
+
+    // Column migrations for installs from v1
+    $cols = array_column($pdo->query('PRAGMA table_info(links)')->fetchAll(), 'name');
+    if (!in_array('ref_mode', $cols, true)) {
+        $pdo->exec("ALTER TABLE links ADD COLUMN ref_mode TEXT NOT NULL DEFAULT 'none'");
+    }
+    if (!in_array('bridge_id', $cols, true)) {
+        $pdo->exec('ALTER TABLE links ADD COLUMN bridge_id INTEGER NOT NULL DEFAULT 0');
+    }
+}
+
+/* ---------- Settings (DB overrides config.php) ---------- */
+
+function setting(string $key, $default = null)
+{
+    static $cache = null;
+    if ($cache === null || $key === '__flush') {
+        $cache = [];
+        foreach (db()->query('SELECT key, value FROM settings') as $r) {
+            $cache[$r['key']] = json_decode($r['value'], true);
+        }
+        if ($key === '__flush') {
+            return null;
+        }
+    }
+    return array_key_exists($key, $cache) ? $cache[$key] : cfg($key, $default);
+}
+
+function set_setting(string $key, $value): void
+{
+    db()->prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        ->execute([$key, json_encode($value)]);
+    setting('__flush');
 }

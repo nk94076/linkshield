@@ -1,50 +1,34 @@
 <?php
-$devIcon = ['mobile' => '📱', 'tablet' => '📲', 'desktop' => '🖥️', 'bot' => '🤖', 'unknown' => '•'];
 $csv = url('admin/logs/export' . ($slug !== '' ? '?slug=' . rawurlencode($slug) : ''));
+echo page_header('Click logs', 'Latest 500 clicks' . ($slug !== '' ? ' for /go/' . $slug : '') . '. IPs are anonymized before storage.',
+    '<a href="' . e($csv) . '" class="btn btn-secondary btn-sm">' . icon('download', 14) . 'Export CSV</a>');
 ?>
-<div class="flex flex-wrap items-end justify-between gap-4 mb-6">
-  <div>
-    <h1 class="text-2xl font-semibold text-white tracking-tight">Click logs</h1>
-    <p class="text-sm text-zinc-500 mt-1">Latest 500 clicks<?= $slug !== '' ? ' for /go/' . e($slug) : '' ?>. IPs are anonymized before storage.</p>
-  </div>
-  <div class="flex items-center gap-2">
-    <form method="get" action="<?= e(url('admin/logs')) ?>" class="flex gap-2">
-      <select name="slug" class="inp !w-48 !py-1.5" onchange="this.form.submit()">
+<div class="card overflow-hidden">
+  <div class="px-5 py-3.5 border-b border-line flex items-center gap-3">
+    <form method="get" action="<?= e(url('admin/logs')) ?>">
+      <select name="slug" class="input input-sm w-60" onchange="this.form.submit()">
         <option value="">All links</option>
         <?php foreach ($slugs as $s): ?><option value="<?= e($s) ?>" <?= $s === $slug ? 'selected' : '' ?>>/go/<?= e($s) ?></option><?php endforeach; ?>
       </select>
     </form>
-    <a href="<?= e($csv) ?>" class="btn btn-ghost">Export CSV</a>
+    <span class="text-xs text-zinc-500"><?= count($rows) ?> rows</span>
   </div>
-</div>
-
-<div class="card overflow-hidden">
   <?php if (!$rows): ?>
-    <div class="p-12 text-center text-sm text-zinc-500">No clicks logged yet.</div>
+    <div class="py-16 text-center text-sm text-zinc-500">No clicks logged yet.</div>
   <?php else: ?>
   <div class="overflow-x-auto">
-    <table class="w-full text-sm">
-      <thead>
-        <tr class="text-left text-[11px] uppercase tracking-wider text-zinc-500 border-b border-white/[.06]">
-          <th class="px-5 py-3 font-medium">Time</th>
-          <th class="px-3 py-3 font-medium">Slug</th>
-          <th class="px-3 py-3 font-medium">IP (anon)</th>
-          <th class="px-3 py-3 font-medium">Country</th>
-          <th class="px-3 py-3 font-medium">Device</th>
-          <th class="px-3 py-3 font-medium">Mode</th>
-          <th class="px-5 py-3 font-medium">Came from</th>
-        </tr>
-      </thead>
+    <table class="tbl">
+      <thead><tr><th>Time</th><th>Link</th><th>Country</th><th>Device</th><th>IP (anon)</th><th>Mode</th><th>Came from</th></tr></thead>
       <tbody>
       <?php foreach ($rows as $r): ?>
-        <tr class="border-b border-white/[.04] hover:bg-white/[.02]">
-          <td class="px-5 py-2.5 whitespace-nowrap text-zinc-400 tabular-nums text-xs"><?= e($r['created_at']) ?></td>
-          <td class="px-3 py-2.5 font-mono text-xs text-white">/<?= e($r['slug']) ?></td>
-          <td class="px-3 py-2.5 font-mono text-xs text-zinc-400"><?= e($r['ip_anon'] ?: '—') ?></td>
-          <td class="px-3 py-2.5 text-xs text-zinc-300"><?= e($r['country'] ?: '—') ?></td>
-          <td class="px-3 py-2.5 text-xs text-zinc-300 capitalize"><?= $devIcon[$r['device']] ?? '•' ?> <?= e($r['device']) ?></td>
-          <td class="px-3 py-2.5"><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[.04] border border-white/[.06] text-zinc-400"><?= e($r['mode']) ?></span></td>
-          <td class="px-5 py-2.5 text-xs text-zinc-500 font-mono"><?= e($r['ref_host'] ?: 'direct') ?></td>
+        <tr>
+          <td class="whitespace-nowrap"><div class="text-zinc-300 text-xs tabular-nums"><?= e($r['created_at']) ?></div><div class="text-[11px] text-zinc-600"><?= e(time_ago($r['created_at'])) ?></div></td>
+          <td class="font-mono text-xs text-white">/go/<?= e($r['slug']) ?></td>
+          <td class="text-xs whitespace-nowrap"><span class="mr-1"><?= country_flag($r['country']) ?></span><?= e($r['country'] ?: '—') ?></td>
+          <td class="text-xs"><?= device_label($r['device']) ?></td>
+          <td class="font-mono text-xs text-zinc-400"><?= e($r['ip_anon'] ?: '—') ?></td>
+          <td class="whitespace-nowrap"><?= mode_badge($r['mode']) ?></td>
+          <td class="font-mono text-xs text-zinc-500"><?= e($r['ref_host'] ?: 'direct') ?></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
@@ -52,4 +36,4 @@ $csv = url('admin/logs/export' . ($slug !== '' ? '?slug=' . rawurlencode($slug) 
   </div>
   <?php endif; ?>
 </div>
-<p class="text-xs text-zinc-600 mt-3">"Came from" = host of the incoming referrer (only logged internally — never forwarded to the destination).</p>
+<p class="text-xs text-zinc-600 mt-3">"Came from" is the incoming referrer host — logged for you only, never forwarded to the destination.</p>

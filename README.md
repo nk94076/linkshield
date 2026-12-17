@@ -1,6 +1,6 @@
 # LinkShield — Link Redirect & Referrer Privacy Manager
 
-A lightweight, self-hosted PHP app for cloaked `/go/{slug}` redirects that strip the referrer, forward/clean tracking params, and log anonymized clicks. Dark Tailwind dashboard, SQLite database, and no Composer or npm.
+A lightweight, self-hosted PHP app for cloaked `/go/{slug}` redirects. Per link you choose **No referrer** (hide the source) or **Custom referrer** (the destination sees one of your own websites). It forwards and cleans tracking params and logs anonymized clicks. Dashboard with sidebar: Overview, Links, Analytics, Click logs, Referrer bridges, Settings. Uses SQLite, with no Composer needed at runtime.
 
 ## Requirements
 - PHP **8.1+** with `pdo_sqlite` (enabled by default on almost every host)
@@ -55,7 +55,7 @@ Open http://127.0.0.1:8080/login. The database and tables are created automatica
 **B. Shared hosting (you can't change the document root)**
 Upload the **whole** `linkshield` folder contents into `public_html`. The root `.htaccess` routes everything into `public/` and blocks `config.php`, `src/`, `storage/` and `bin/`. Short links stay clean (`/go/slug`).
 
-**Behind Cloudflare?** Set `'trust_proxy' => true` so the real visitor IP and country (`CF-IPCountry`) are used.
+**Behind Cloudflare?** Set `'trust_proxy' => true` so the real visitor IP and country (`CF-IPCountry`) are used. Country headers are ignored unless `trust_proxy` is on, so visitors can't spoof them.
 
 ## How it works
 
@@ -79,6 +79,32 @@ Use **Preview final URL** on the link form to test this before going live.
 
 ### Logging
 Each GET click stores: time, slug, **anonymized IP** (IPv4 last octet zeroed, IPv6 /48), country (from `CF-IPCountry` or similar headers if present), device (mobile/tablet/desktop/bot), mode used, and the incoming referrer host (kept internally only, never forwarded). HEAD requests (link-preview pings) are redirected but not counted. Logs older than `log_retention_days` are pruned automatically. CSV export is under **Logs**.
+
+## Custom referrer (referrer bridges)
+Browsers decide the `Referer` header themselves, so no tool can fake it to a site you don't control. LinkShield sends the visitor **through a bridge page on your website**, so the destination sees that website as the referrer:
+
+`/go/slug` → (302, no-referrer) → `https://yoursite.com/go.php?d=…&s=…` → destination (Referer: `https://yoursite.com/`)
+
+1. **Referrer bridges → Add website bridge**: enter the URL where the file will live (must end in `.php`).
+2. Click **File** to download the generated bridge (it contains a per-bridge secret) and upload it to exactly that path.
+3. Click **Test**. It should show **Verified**.
+4. On a link, choose **Custom referrer** and select the bridge.
+
+There is also a **built-in bridge** (`/b` on this LinkShield domain) that needs no setup. Policy options: *Domain only* (`origin`, recommended) or *Full bridge page URL*. Bridge links are HMAC-signed and expire after the signed-link lifetime, so a bridge can't be used as an open redirect.
+
+## Settings
+Settings → **Account** changes username and password (stored hashed in the database, signs out other sessions). **Redirect defaults** sets the default method, global strip params, signed-link lifetime and log retention. These override `config.php`.
+
+## Updating an existing install
+```bash
+cd /path/to/linkshield && git pull
+```
+Database migrations run automatically. `config.php` and `storage/` are never touched by updates.
+
+## Rebuilding the CSS (only if you edit views)
+```bash
+npx tailwindcss@3 -i resources/app.css -o public/assets/app.css --minify
+```
 
 ## Security notes
 - Admin login uses `password_verify` (Argon2id/bcrypt hash in config), session regeneration, a UA-bound session, and an IP lockout (5 tries in 15 min by default).

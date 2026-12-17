@@ -15,42 +15,92 @@ final class Redirector
             self::notFound();
         }
 
-        $incoming = (string) ($_SERVER['QUERY_STRING'] ?? '');
-        $dest = self::buildDestination($link, $incoming);
-
-        // Re-validate final URL (defense in depth – params can't change scheme/host, but be safe)
+        $dest = self::buildDestination($link, (string) ($_SERVER['QUERY_STRING'] ?? ''));
         if (validate_target_url($dest) === null) {
             self::notFound();
         }
 
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-            self::logClick($link);
+        // Custom referrer: send visitor through a bridge so the destination sees the bridge site as referrer
+        if (($link['ref_mode'] ?? 'none') === 'custom') {
+            $bridgeUrl = self::bridgeUrlFor((int) $link['bridge_id'], $dest);
+            if ($bridgeUrl === null) {
+                // Bridge deleted/misconfigured: fail safe to plain no-referrer redirect
+                self::logClick($link, 'header302');
+                self::send($dest, 'header302');
+            }
+            self::logClick($link, 'custom-ref');
+            self::send($bridgeUrl, 'header302'); // first leg strips the original referrer
         }
 
+        self::logClick($link, $link['mode'] . ((int) $link['double_hop'] ? '+hop' : ''));
         if ((int) $link['double_hop']) {
             self::send(self::signedHopUrl($dest), $link['mode']);
         }
         self::send($dest, $link['mode']);
     }
 
-    /** Second leg of double-hop: verify signature, then bridge to destination. */
+    /** Second leg of double-hop (no referrer). */
     public static function handleHop(): never
     {
-        $d = (string) ($_GET['d'] ?? '');
-        $s = (string) ($_GET['s'] ?? '');
-        if ($d === '' || $s === '' || !hash_equals(self::sign($d), $s)) {
-            self::notFound();
+        $url = self::verifyPayload((string) ($_GET['d'] ?? ''), (string) ($_GET['s'] ?? ''), self::hopKey(), 'hop|');
+        if ($url === null) {
+            self::notFound('This link has expired or is invalid. Please click the original link again.');
+        }
+        self::bridgePage($url, 'no-referrer');
+    }
+
+    /** Built-in referrer bridge on this LinkShield domain (destination sees this domain). */
+    public static function handleBuiltinBridge(): never
+    {
+        $url = self::verifyPayload((string) ($_GET['d'] ?? ''), (string) ($_GET['s'] ?? ''), self::builtinKey(), 'bridge|');
+        if ($url === null) {
+            self::notFound('This link has expired or is invalid. Please click the original link again.');
+        }
+        $policy = (string) setting('builtin_bridge_policy', 'origin');
+        self::bridgePage($url, isset(BRIDGE_POLICIES[$policy]) ? $policy : 'origin');
+    }
+
+    /* ================= Bridges ================= */
+
+    /** bridge_id 0 = built-in bridge on this domain. */
+    public static function bridgeUrlFor(int $bridgeId, string $dest): ?string
+    {
+        $payload = b64url_encode($dest) . '.' . (time() + (int) setting('hop_ttl', 120));
+        if ($bridgeId === 0) {
+            return base_url() . '/b?d=' . $payload . '&s=' . hash_hmac('sha256', 'bridge|' . $payload, self::builtinKey());
+        }
+        $st = db()->prepare('SELECT * FROM bridges WHERE id = ?');
+        $st->execute([$bridgeId]);
+        $b = $st->fetch();
+        if (!$b) {
+            return null;
+        }
+        $sig = hash_hmac('sha256', 'bridge|' . $payload, $b['secret']);
+        $sep = str_contains($b['bridge_url'], '?') ? '&' : '?';
+        return $b['bridge_url'] . $sep . 'd=' . $payload . '&s=' . $sig;
+    }
+
+    private static function hopKey(): string
+    {
+        return (string) cfg('app_secret');
+    }
+
+    private static function builtinKey(): string
+    {
+        return hash('sha256', 'builtin-bridge|' . cfg('app_secret'));
+    }
+
+    private static function verifyPayload(string $d, string $s, string $key, string $prefix): ?string
+    {
+        if ($d === '' || $s === '' || !hash_equals(hash_hmac('sha256', $prefix . $d, $key), $s)) {
+            return null;
         }
         [$enc, $exp] = array_pad(explode('.', $d, 2), 2, '0');
         if ((int) $exp < time()) {
-            self::notFound('This link has expired. Please click the original link again.');
+            return null;
         }
-        $url = self::b64urlDecode($enc);
-        if ($url === null || validate_target_url($url) === null) {
-            self::notFound();
-        }
-        // Hop page is always a blank meta + JS bridge (works with or without JS)
-        self::bridgePage($url, true);
+        $url = b64url_decode($enc);
+        return ($url !== null && validate_target_url($url) !== null) ? $url : null;
     }
 
     /* ================= URL building ================= */
@@ -75,7 +125,7 @@ final class Redirector
             $params = self::mergeParams($params, self::parseQuery($incomingQuery));
         }
 
-        $strip = array_merge((array) cfg('global_strip_params', []), csv_list((string) $link['strip_params']));
+        $strip = array_merge((array) setting('global_strip_params', []), csv_list((string) $link['strip_params']));
         if ($strip) {
             $params = array_values(array_filter($params, fn($pair) => !self::matchesAny($pair[0], $strip)));
         }
@@ -96,12 +146,10 @@ final class Redirector
             if ($pair === '') {
                 continue;
             }
-            $k = explode('=', $pair, 2)[0];
-            $key = urldecode($k);
+            $key = urldecode(explode('=', $pair, 2)[0]);
             if ($key === '') {
                 continue;
             }
-            // Re-encode loosely to avoid raw spaces/quotes slipping through from the admin field
             $out[] = [$key, self::safePair($pair)];
         }
         return $out;
@@ -112,7 +160,6 @@ final class Redirector
         return preg_replace_callback('/[^A-Za-z0-9\-._~!$\'()*+,;=:@\/?%\[\]]/', fn($m) => rawurlencode($m[0]), $pair);
     }
 
-    /** Later params override earlier ones with the same base key (a[] keys are appended). */
     private static function mergeParams(array $base, array $add): array
     {
         $addKeys = [];
@@ -133,11 +180,7 @@ final class Redirector
             if ($p === '') {
                 continue;
             }
-            if (str_ends_with($p, '*')) {
-                if (str_starts_with($k, rtrim($p, '*'))) {
-                    return true;
-                }
-            } elseif ($k === $p) {
+            if (str_ends_with($p, '*') ? str_starts_with($k, rtrim($p, '*')) : $k === $p) {
                 return true;
             }
         }
@@ -146,9 +189,9 @@ final class Redirector
 
     /* ================= Responses ================= */
 
-    private static function commonHeaders(): void
+    private static function commonHeaders(string $policy = 'no-referrer'): void
     {
-        header('Referrer-Policy: no-referrer');
+        header('Referrer-Policy: ' . $policy);
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache');
         header('X-Robots-Tag: noindex, nofollow, noarchive');
@@ -163,9 +206,9 @@ final class Redirector
                 header('Location: ' . $url, true, 307);
                 exit;
             case 'meta':
-                self::bridgePage($url, false);
+                self::bridgePage($url, 'no-referrer', false);
             case 'js':
-                self::bridgePage($url, true);
+                self::bridgePage($url, 'no-referrer');
             case 'header302':
             default:
                 self::commonHeaders();
@@ -174,19 +217,20 @@ final class Redirector
         }
     }
 
-    /** Minimal blank bridge page. $js=false -> pure meta refresh; $js=true -> location.replace() + meta fallback. */
-    private static function bridgePage(string $url, bool $js): never
+    /** Minimal blank bridge page with the given referrer policy. */
+    private static function bridgePage(string $url, string $policy, bool $js = true): never
     {
-        self::commonHeaders();
+        self::commonHeaders($policy);
         $nonce = base64_encode(random_bytes(16));
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
 
-        $attr = e($url);
+        $attr  = e($url);
         $jsUrl = json_encode($url, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES);
+        $rel   = $policy === 'no-referrer' ? ' rel="noreferrer noopener"' : '';
 
-        echo "<!doctype html><html><head><meta charset=\"utf-8\">";
-        echo '<meta name="referrer" content="no-referrer">';
+        echo '<!doctype html><html><head><meta charset="utf-8">';
+        echo '<meta name="referrer" content="' . e($policy) . '">';
         echo '<meta name="robots" content="noindex,nofollow">';
         echo '<meta name="viewport" content="width=device-width,initial-scale=1">';
         if ($js) {
@@ -195,9 +239,8 @@ final class Redirector
         } else {
             echo "<meta http-equiv=\"refresh\" content=\"0;url=$attr\">";
         }
-        echo '<title>Redirecting…</title></head>';
-        echo '<body style="background:#fff;margin:0">';
-        echo "<noscript><a href=\"$attr\" rel=\"noreferrer noopener\" style=\"font:14px sans-serif;color:#555;display:block;padding:24px\">Continue</a></noscript>";
+        echo '<title>Redirecting…</title></head><body style="background:#fff;margin:0">';
+        echo "<noscript><a href=\"$attr\"$rel style=\"font:14px sans-serif;color:#555;display:block;padding:24px\">Continue</a></noscript>";
         echo '</body></html>';
         exit;
     }
@@ -209,44 +252,28 @@ final class Redirector
         header('X-Robots-Tag: noindex, nofollow');
         header('Referrer-Policy: no-referrer');
         echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found</title>'
-            . '<body style="background:#0a0a0a;color:#a1a1aa;font:15px system-ui;display:grid;place-items:center;height:100vh;margin:0">'
+            . '<body style="background:#09090b;color:#a1a1aa;font:15px system-ui;display:grid;place-items:center;height:100vh;margin:0">'
             . '<div style="text-align:center"><div style="font-size:42px;color:#fafafa;font-weight:600">404</div><p>' . e($msg) . '</p></div></body>';
         exit;
     }
 
-    /* ================= Double-hop signing ================= */
-
     private static function signedHopUrl(string $dest): string
     {
-        $payload = self::b64urlEncode($dest) . '.' . (time() + (int) cfg('hop_ttl', 120));
-        return base_url() . '/hop?d=' . $payload . '&s=' . self::sign($payload);
-    }
-
-    private static function sign(string $payload): string
-    {
-        return hash_hmac('sha256', 'hop|' . $payload, (string) cfg('app_secret'));
-    }
-
-    private static function b64urlEncode(string $s): string
-    {
-        return rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
-    }
-
-    private static function b64urlDecode(string $s): ?string
-    {
-        $r = base64_decode(strtr($s, '-_', '+/'), true);
-        return $r === false ? null : $r;
+        $payload = b64url_encode($dest) . '.' . (time() + (int) setting('hop_ttl', 120));
+        return base_url() . '/hop?d=' . $payload . '&s=' . hash_hmac('sha256', 'hop|' . $payload, self::hopKey());
     }
 
     /* ================= Logging ================= */
 
-    private static function logClick(array $link): void
+    private static function logClick(array $link, string $mode): void
     {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            return; // HEAD previews are redirected but not counted
+        }
         try {
             $ua  = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
             $ref = (string) ($_SERVER['HTTP_REFERER'] ?? '');
             $refHost = $ref !== '' ? (string) (parse_url($ref, PHP_URL_HOST) ?? '') : '';
-            $mode = $link['mode'] . ((int) $link['double_hop'] ? '+hop' : '');
 
             $pdo = db();
             $pdo->beginTransaction();
@@ -258,14 +285,12 @@ final class Redirector
             $pdo->prepare('UPDATE links SET clicks = clicks + 1 WHERE id = ?')->execute([$link['id']]);
             $pdo->commit();
 
-            // Occasional pruning of old logs
-            $days = (int) cfg('log_retention_days', 90);
+            $days = (int) setting('log_retention_days', 90);
             if ($days > 0 && random_int(1, 200) === 1) {
                 $pdo->prepare('DELETE FROM clicks WHERE created_at < ?')
                     ->execute([date('Y-m-d H:i:s', strtotime("-$days days"))]);
             }
         } catch (Throwable $t) {
-            // Never block a redirect because logging failed
             if (isset($pdo) && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }

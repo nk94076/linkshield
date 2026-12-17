@@ -1,76 +1,123 @@
-<?php $flashes = take_flash(); $cur = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH); ?>
+<?php
+$flashes = take_flash();
+$nav = $nav ?? '';
+$menu = [
+    'Workspace' => [
+        'overview'  => ['admin', 'Overview', 'home'],
+        'links'     => ['admin/links', 'Links', 'link'],
+        'analytics' => ['admin/analytics', 'Analytics', 'chart'],
+        'logs'      => ['admin/logs', 'Click logs', 'list'],
+    ],
+    'Configure' => [
+        'bridges'   => ['admin/bridges', 'Referrer bridges', 'bridge'],
+        'settings'  => ['admin/settings', 'Settings', 'settings'],
+    ],
+];
+$user = current_admin_user();
+?>
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= e($title ?? 'LinkShield') ?> · LinkShield</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-tailwind.config = { darkMode: 'class', theme: { extend: {
-  fontFamily: { sans: ['Inter','system-ui','sans-serif'], mono: ['JetBrains Mono','ui-monospace','monospace'] },
-  colors: { ink: { 950:'#09090b', 900:'#0f0f12', 850:'#141418', 800:'#1c1c21', 700:'#2a2a31' } }
-}}};
-</script>
-<style>
-  body{background:#09090b}
-  .card{background:linear-gradient(180deg,#121216 0%,#0e0e11 100%);border:1px solid #1f1f25;border-radius:14px}
-  .inp{width:100%;background:#0c0c0f;border:1px solid #26262d;border-radius:9px;padding:.6rem .75rem;color:#fafafa;font-size:.875rem;outline:none;transition:.15s}
-  .inp:focus{border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.18)}
-  .btn{display:inline-flex;align-items:center;gap:.4rem;border-radius:9px;padding:.5rem .9rem;font-size:.8125rem;font-weight:500;transition:.15s;cursor:pointer;white-space:nowrap}
-  .btn-primary{background:#fafafa;color:#09090b}.btn-primary:hover{background:#d4d4d8}
-  .btn-ghost{border:1px solid #26262d;color:#d4d4d8}.btn-ghost:hover{background:#18181c;border-color:#34343c}
-  .btn-danger{border:1px solid #3f1d22;color:#fca5a5}.btn-danger:hover{background:#2a1215}
-  .lbl{display:block;font-size:.75rem;font-weight:500;color:#a1a1aa;margin-bottom:.4rem;letter-spacing:.01em}
-  .hint{font-size:.72rem;color:#71717a;margin-top:.35rem}
-  .grid-bg{background-image:radial-gradient(circle at 1px 1px,#1a1a1f 1px,transparent 0);background-size:22px 22px}
-</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?= e(url('assets/app.css')) ?>?v=<?= e(APP_VERSION) ?>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%236366f1'/><path d='M12 4 6 6.3v4.5c0 3.8 2.6 7 6 8.2 3.4-1.2 6-4.4 6-8.2V6.3z' fill='white'/></svg>">
 </head>
-<body class="font-sans text-zinc-200 antialiased min-h-screen">
-<div class="fixed inset-0 grid-bg opacity-60 pointer-events-none"></div>
-<div class="fixed -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[400px] bg-indigo-600/10 blur-3xl rounded-full pointer-events-none"></div>
+<body class="bg-ink-950 text-zinc-300 font-sans antialiased">
 
-<header class="relative border-b border-white/[.06] bg-ink-950/70 backdrop-blur sticky top-0 z-30">
-  <div class="max-w-7xl mx-auto px-5 h-14 flex items-center gap-6">
-    <a href="<?= e(url('admin')) ?>" class="flex items-center gap-2 font-semibold text-white">
-      <span class="w-6 h-6 rounded-md bg-gradient-to-br from-indigo-400 to-violet-600 grid place-items-center">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.6"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>
-      </span>LinkShield
-    </a>
-    <nav class="flex items-center gap-1 text-sm">
-      <?php foreach (['admin' => 'Links', 'admin/logs' => 'Logs'] as $p => $label):
-        $on = rtrim($cur, '/') === rtrim(url($p), '/'); ?>
-        <a href="<?= e(url($p)) ?>" class="px-3 py-1.5 rounded-md <?= $on ? 'text-white bg-white/[.06]' : 'text-zinc-400 hover:text-white' ?>"><?= $label ?></a>
-      <?php endforeach; ?>
-    </nav>
-    <div class="ml-auto flex items-center gap-2">
-      <a href="<?= e(url('admin/links/new')) ?>" class="btn btn-primary">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>New link</a>
-      <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?>
-        <button class="btn btn-ghost" title="Log out">Log out</button></form>
+<!-- Sidebar -->
+<aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-ink-925 border-r border-line flex flex-col">
+  <div class="h-16 px-5 flex items-center gap-2.5 border-b border-line">
+    <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-400 to-violet-600 grid place-items-center text-white shadow-lg shadow-indigo-900/40"><?= icon('shield', 16) ?></span>
+    <div class="leading-tight">
+      <div class="text-[15px] font-semibold text-white tracking-tight">LinkShield</div>
+      <div class="text-[11px] text-zinc-500">Redirect &amp; referrer control</div>
     </div>
   </div>
-</header>
 
-<main class="relative max-w-7xl mx-auto px-5 py-8">
-  <?php foreach ($flashes as $f): ?>
-    <div class="mb-5 rounded-lg border px-4 py-3 text-sm <?= $f['type'] === 'success' ? 'border-emerald-900/60 bg-emerald-950/40 text-emerald-300' : 'border-red-900/60 bg-red-950/40 text-red-300' ?>">
-      <?= e($f['msg']) ?>
+  <nav class="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+    <?php foreach ($menu as $section => $items): ?>
+      <div>
+        <div class="px-3 mb-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-zinc-600"><?= e($section) ?></div>
+        <ul class="space-y-0.5">
+          <?php foreach ($items as $key => [$path, $label, $ic]): $on = $nav === $key; ?>
+            <li>
+              <a href="<?= e(url($path)) ?>" class="nav-item <?= $on ? 'nav-item-active' : '' ?>">
+                <span class="<?= $on ? 'text-indigo-400' : 'text-zinc-500' ?>"><?= icon($ic, 17) ?></span><?= e($label) ?>
+              </a>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endforeach; ?>
+
+    <div class="mx-1 rounded-xl border border-line bg-gradient-to-b from-indigo-500/[.07] to-transparent p-4">
+      <div class="flex items-center gap-2 text-white text-[13px] font-medium"><span class="text-indigo-400"><?= icon('bolt', 15) ?></span>Quick create</div>
+      <p class="text-[11.5px] text-zinc-500 mt-1.5 leading-relaxed">Shorten &amp; cloak a link with referrer control in seconds.</p>
+      <a href="<?= e(url('admin/links/new')) ?>" class="btn btn-primary btn-sm w-full justify-center mt-3"><?= icon('plus', 14) ?>New link</a>
     </div>
-  <?php endforeach; ?>
-  <?= $content ?>
-</main>
+  </nav>
 
-<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-4 opacity-0 transition-all duration-200 z-50 px-4 py-2 rounded-lg bg-white text-zinc-900 text-sm font-medium shadow-2xl pointer-events-none">Copied</div>
+  <div class="p-3 border-t border-line">
+    <div class="flex items-center gap-3 rounded-lg px-2 py-2">
+      <span class="w-8 h-8 rounded-full bg-zinc-800 border border-line grid place-items-center text-xs font-semibold text-white uppercase"><?= e(mb_substr($user, 0, 1)) ?></span>
+      <div class="min-w-0 flex-1">
+        <div class="text-[13px] text-white font-medium truncate"><?= e($user) ?></div>
+        <div class="text-[11px] text-zinc-500">Administrator</div>
+      </div>
+      <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?>
+        <button class="icon-btn" title="Log out"><?= icon('logout', 16) ?></button>
+      </form>
+    </div>
+  </div>
+</aside>
+<div id="scrim" class="fixed inset-0 z-30 bg-black/60 hidden lg:hidden"></div>
+
+<!-- Main -->
+<div class="lg:pl-64 min-h-screen flex flex-col">
+  <header class="sticky top-0 z-20 h-16 border-b border-line bg-ink-950/80 backdrop-blur-md">
+    <div class="h-full px-5 lg:px-8 flex items-center gap-4">
+      <button id="menuBtn" class="icon-btn lg:hidden" aria-label="Open menu"><?= icon('menu', 18) ?></button>
+      <div class="text-sm text-zinc-500 flex items-center gap-2">
+        <span class="hidden sm:inline">LinkShield</span><span class="hidden sm:inline text-zinc-700">/</span>
+        <span class="text-zinc-200 font-medium"><?= e($title ?? '') ?></span>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <a href="<?= e(url('admin/links/new')) ?>" class="btn btn-primary btn-sm"><?= icon('plus', 14) ?><span class="hidden sm:inline">New link</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 px-5 lg:px-8 py-8 w-full max-w-[1280px]">
+    <?php foreach ($flashes as $f): $ok = $f['type'] === 'success'; ?>
+      <div class="flash <?= $ok ? 'flash-ok' : 'flash-err' ?>">
+        <span class="<?= $ok ? 'text-emerald-400' : 'text-red-400' ?> shrink-0 mt-px"><?= icon($ok ? 'check' : 'x', 16) ?></span>
+        <span><?= e($f['msg']) ?></span>
+      </div>
+    <?php endforeach; ?>
+    <?= $content ?>
+  </main>
+
+  <footer class="px-5 lg:px-8 py-6 text-[11.5px] text-zinc-600 border-t border-line">LinkShield v<?= e(APP_VERSION) ?> · Self-hosted · IPs anonymized before storage</footer>
+</div>
+
+<div id="toast" class="toast">Copied</div>
 <script>
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.remove('opacity-0','translate-y-4');clearTimeout(window.__t);window.__t=setTimeout(()=>t.classList.add('opacity-0','translate-y-4'),1400);}
+(function(){
+  const sb=document.getElementById('sidebar'),sc=document.getElementById('scrim');
+  const open=()=>{sb.classList.remove('-translate-x-full');sc.classList.remove('hidden');};
+  const close=()=>{sb.classList.add('-translate-x-full');sc.classList.add('hidden');};
+  document.getElementById('menuBtn').addEventListener('click',open);sc.addEventListener('click',close);
+})();
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('toast-show');clearTimeout(window.__t);window.__t=setTimeout(()=>t.classList.remove('toast-show'),1600);}
 async function copyText(txt){
-  try{await navigator.clipboard.writeText(txt);}
-  catch(e){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}
-  toast('Copied: '+(txt.length>48?txt.slice(0,48)+'…':txt));
+  try{await navigator.clipboard.writeText(txt);}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}
+  toast('Copied to clipboard');
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(b){e.preventDefault();copyText(b.dataset.copy);}});
 document.addEventListener('submit',e=>{const m=e.target.dataset.confirm;if(m&&!confirm(m))e.preventDefault();});

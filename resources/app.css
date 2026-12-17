@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { color-scheme: dark; }
+  ::selection { background: rgba(99,102,241,.35); }
+  select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath stroke='%2371717a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e"); background-position: right .6rem center; background-repeat: no-repeat; background-size: 1.1em; appearance: none; padding-right: 2.2rem !important; }
+  * { scrollbar-width: thin; scrollbar-color: #27272a transparent; }
+}
+
+@layer components {
+  .divide-line > * + * { border-color: rgba(255,255,255,.06); }
+  .card { @apply rounded-xl border border-line bg-ink-900 shadow-[0_1px_0_rgba(255,255,255,.03)_inset,0_8px_24px_-12px_rgba(0,0,0,.6)]; }
+  .card-title { @apply text-[14px] font-semibold text-white tracking-tight; }
+  .card-sub { @apply text-[12.5px] text-zinc-500 mt-1; }
+  .section-head { @apply flex items-start gap-3 mb-5; }
+  .step { @apply w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-300 text-[11px] font-semibold grid place-items-center border border-indigo-500/25 mt-px; }
+
+  .nav-item { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] text-zinc-400 transition hover:text-white hover:bg-white/[.04]; }
+  .nav-item-active { @apply text-white bg-white/[.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,.06)]; }
+
+  .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-medium transition whitespace-nowrap cursor-pointer select-none disabled:opacity-50; }
+  .btn-sm { @apply px-3 py-1.5 text-[12.5px]; }
+  .btn-primary { @apply bg-white text-zinc-900 hover:bg-zinc-200 shadow-sm; }
+  .btn-secondary { @apply border border-line-strong bg-white/[.02] text-zinc-200 hover:bg-white/[.06]; }
+  .btn-danger { @apply border border-red-900/60 bg-red-950/30 text-red-300 hover:bg-red-950/60; }
+  .icon-btn { @apply inline-grid place-items-center w-8 h-8 rounded-md text-zinc-500 transition hover:text-white hover:bg-white/[.06]; }
+  .icon-btn-sm { @apply w-6 h-6; }
+
+  .label { @apply block text-[12.5px] font-medium text-zinc-400 mb-1.5; }
+  .hint { @apply text-[11.5px] text-zinc-500 mt-1.5 leading-relaxed; }
+  .input { @apply w-full rounded-lg border border-line-strong bg-ink-950 px-3 py-2.5 text-[13.5px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15; }
+  .input-sm { @apply py-1.5 text-[13px]; }
+  .input-addon { @apply inline-flex items-center px-3 rounded-l-lg border border-r-0 border-line-strong bg-ink-850 text-xs text-zinc-500 font-mono; }
+
+  .badge { @apply inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap; }
+  .badge-zinc { @apply border-white/10 bg-white/[.04] text-zinc-400; }
+  .badge-indigo { @apply border-indigo-500/25 bg-indigo-500/10 text-indigo-300; }
+  .badge-emerald { @apply border-emerald-500/25 bg-emerald-500/10 text-emerald-300; }
+  .badge-amber { @apply border-amber-500/25 bg-amber-500/10 text-amber-300; }
+  .badge-red { @apply border-red-500/25 bg-red-500/10 text-red-300; }
+  .badge-sky { @apply border-sky-500/25 bg-sky-500/10 text-sky-300; }
+  .badge-cyan { @apply border-cyan-500/25 bg-cyan-500/10 text-cyan-300; }
+  .badge-violet { @apply border-violet-500/25 bg-violet-500/10 text-violet-300; }
+  .badge-pink { @apply border-pink-500/25 bg-pink-500/10 text-pink-300; }
+
+  .seg { @apply inline-flex rounded-lg border border-line bg-black/20 p-0.5; }
+  .seg-item { @apply rounded-md px-3 py-1.5 text-[12.5px] text-zinc-400 transition hover:text-white; }
+  .seg-item-active { @apply bg-white/[.08] text-white shadow-sm; }
+
+  .tbl { @apply w-full text-sm; }
+  .tbl thead th { @apply px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-500 border-b border-line bg-white/[.015] whitespace-nowrap; }
+  .tbl tbody td { @apply px-5 py-3.5 border-b border-white/[.04] align-middle; }
+  .tbl tbody tr { @apply transition hover:bg-white/[.02]; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+
+  .switch { @apply relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-zinc-700 transition; }
+  .switch > span { @apply inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition translate-x-[3px]; }
+  .switch-on { @apply bg-emerald-500; }
+  .switch-on > span { @apply translate-x-[18px]; }
+  .peer:checked ~ .switch { @apply bg-emerald-500; }
+  .peer:checked ~ .switch > span { @apply translate-x-[18px]; }
+  .peer:focus-visible ~ .switch { @apply ring-2 ring-indigo-500/50; }
+
+  .choice { @apply block cursor-pointer; }
+  .choice-box { @apply h-full rounded-xl border border-line-strong p-4 transition hover:border-zinc-600; }
+  .peer:checked ~ .choice-box { @apply border-indigo-500 bg-indigo-500/[.07] shadow-[0_0_0_3px_rgba(99,102,241,.12)]; }
+  .choice-ic { @apply w-8 h-8 rounded-lg grid place-items-center bg-white/[.04] border border-line text-zinc-300; }
+  .peer:checked ~ .choice-box .choice-ic { @apply text-indigo-300 border-indigo-500/30 bg-indigo-500/10; }
+  .radio-row { @apply flex items-start gap-3 rounded-lg border border-line p-3.5 cursor-pointer transition hover:border-zinc-600 has-[:checked]:border-indigo-500/70 has-[:checked]:bg-indigo-500/[.05]; }
+
+  .flash { @apply mb-6 flex items-start gap-2.5 rounded-lg border px-4 py-3 text-[13px]; }
+  .flash-ok { @apply border-emerald-900/50 bg-emerald-950/30 text-emerald-200; }
+  .flash-err { @apply border-red-900/50 bg-red-950/30 text-red-200; }
+
+  .chart-tip { @apply pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block whitespace-nowrap rounded-md bg-zinc-800 border border-white/10 px-2 py-1 text-[11px] text-zinc-300 shadow-xl z-10; }
+  .toast { @apply fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-3 opacity-0 pointer-events-none z-50 rounded-lg bg-white px-4 py-2 text-[13px] font-medium text-zinc-900 shadow-2xl transition duration-200; }
+  .toast-show { @apply opacity-100 translate-y-0; }
+}
